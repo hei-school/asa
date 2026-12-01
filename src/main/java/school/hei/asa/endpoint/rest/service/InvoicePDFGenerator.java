@@ -7,6 +7,8 @@ import static java.util.Locale.FRENCH;
 import com.lowagie.text.DocumentException;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -14,10 +16,12 @@ import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.TextStyle;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import lombok.AllArgsConstructor;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import org.thymeleaf.context.Context;
 import org.xhtmlrenderer.pdf.ITextRenderer;
@@ -82,6 +86,7 @@ public class InvoicePDFGenerator {
     context.setVariable("invoice", thInvoiceForm);
     context.setVariable("yearMonth", String.format("%s %s", month, year));
     context.setVariable("isHeiCompany", isHeiCompany(worker));
+    context.setVariable("heiLogo", HeiLogo.DATA_URI);
 
     if (PAY_SLIP_TEMPLATE.equals(template)) {
       configurePaySlipContext(context, worker, date);
@@ -163,6 +168,19 @@ public class InvoicePDFGenerator {
         .findActiveContractByWorker(worker)
         .map(c -> "HEI".equalsIgnoreCase(c.company()))
         .orElse(false);
+  }
+
+  /** HEI logo inlined as a data URI, so the PDF renderer needs no base URL. */
+  private static final class HeiLogo {
+    static final String DATA_URI = load();
+
+    private static String load() {
+      try (var in = new ClassPathResource("static/images/HEI_logo.png").getInputStream()) {
+        return "data:image/png;base64," + Base64.getEncoder().encodeToString(in.readAllBytes());
+      } catch (IOException e) {
+        throw new UncheckedIOException(e);
+      }
+    }
   }
 
   private String format(BigDecimal amount) {
