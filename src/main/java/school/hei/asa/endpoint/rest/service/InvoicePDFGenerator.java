@@ -7,8 +7,11 @@ import static java.util.Locale.FRENCH;
 import com.lowagie.text.DocumentException;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.net.URL;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
@@ -18,6 +21,7 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import lombok.AllArgsConstructor;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import org.thymeleaf.context.Context;
 import org.xhtmlrenderer.pdf.ITextRenderer;
@@ -35,6 +39,7 @@ import school.hei.asa.service.TemplateResolverEngine;
 @AllArgsConstructor
 public class InvoicePDFGenerator {
   private static final String PAY_SLIP_TEMPLATE = "pay-slip";
+  private static final String IMAGES_BASE_URL = imagesBaseUrl();
   private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
   private final FileWriter fileWriter;
@@ -60,7 +65,20 @@ public class InvoicePDFGenerator {
 
   private void loadStyle(
       ITextRenderer renderer, Worker worker, ThInvoiceForm thInvoiceForm, String template) {
-    renderer.setDocumentFromString(parseInvoiceTemplateToString(worker, thInvoiceForm, template));
+    renderer.setDocumentFromString(
+        parseInvoiceTemplateToString(worker, thInvoiceForm, template), IMAGES_BASE_URL);
+  }
+
+  /**
+   * Classpath folder the templates' relative image paths (e.g. {@code HEI_logo.png}) resolve to.
+   */
+  private static String imagesBaseUrl() {
+    try {
+      return new URL(new ClassPathResource("static/images/HEI_logo.png").getURL(), ".")
+          .toExternalForm();
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
   }
 
   private String parseInvoiceTemplateToString(
