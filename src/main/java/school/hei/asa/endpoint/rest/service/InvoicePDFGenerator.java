@@ -81,6 +81,7 @@ public class InvoicePDFGenerator {
     context.setVariable("invoiceId", thInvoiceForm.id());
     context.setVariable("invoice", thInvoiceForm);
     context.setVariable("yearMonth", String.format("%s %s", month, year));
+    context.setVariable("isHeiCompany", isHeiCompany(worker));
 
     if (PAY_SLIP_TEMPLATE.equals(template)) {
       configurePaySlipContext(context, worker, date);
@@ -154,6 +155,14 @@ public class InvoicePDFGenerator {
     context.setVariable("creditBases", creditBases);
     context.setVariable("creditAmounts", creditAmounts);
     context.setVariable("creditQuantities", creditQuantities);
+  }
+
+  /** Company of the active contract; Numer is the default when there is none. */
+  private boolean isHeiCompany(Worker worker) {
+    return contractRepository
+        .findActiveContractByWorker(worker)
+        .map(c -> "HEI".equalsIgnoreCase(c.company()))
+        .orElse(false);
   }
 
   private String format(BigDecimal amount) {
