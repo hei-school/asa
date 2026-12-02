@@ -80,9 +80,30 @@ public class ContractService {
 
   public void closeActiveContractIfNoRemainingDays(Worker worker, LocalDate date) {
     if (getRemainingDaysOnActiveContractOrZero(worker) <= CLOSE_REMAINING_DAYS_TOLERANCE) {
+      // Days may be reported out of order: close on the latest paid day, not on the saved one
+      var closingDate = latestPaidExecutionDate(worker, date).orElse(date);
       contractRepository.closeActiveContractByWorker(
-          worker, date.atStartOfDay(systemDefault()).toInstant());
+          worker, closingDate.atStartOfDay(systemDefault()).toInstant());
     }
+  }
+
+  private Optional<LocalDate> latestPaidExecutionDate(Worker worker, LocalDate fallback) {
+    return findActiveContractByWorker(worker)
+        .map(contract -> contract.entranceInstant().atZone(systemDefault()).toLocalDate())
+        .map(
+            start ->
+                dailyExecutionRepository.findByWorkerCodeAndDateBetween(
+                    worker.code(), start, OPEN_ENDED_CONTRACT_UPPER_BOUND))
+        .stream()
+        .flatMap(List::stream)
+        .filter(
+            dailyExecution ->
+                dailyExecution.executions().stream()
+                    .anyMatch(me -> !missionService.isUnpaidCare(me)))
+        .map(DailyExecution::date)
+        .max(LocalDate::compareTo)
+        .filter(latest -> latest.isAfter(fallback))
+        .or(() -> Optional.of(fallback));
   }
 
   public String getActualWorkedDaysByDateByWorker(
