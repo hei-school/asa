@@ -5,12 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static school.hei.asa.model.contract.ContractType.partnerContractor;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -119,6 +121,35 @@ class ContractServiceTest {
     var actual = contractService.getRemainingDaysOnActiveContractOrZero(worker);
 
     assertEquals(11d, actual);
+  }
+
+  @Test
+  void contract_is_closed_on_latest_paid_day_when_days_are_reported_out_of_order() {
+    var contract = newContract(worker, 1, Instant.parse("2026-11-01T08:00:00Z"), null);
+    when(contractRepository.findActiveContractByWorker(worker)).thenReturn(Optional.of(contract));
+    var product = new Product("WORK-PRODUCT", "Work", "desc");
+    var mission = new Mission("M1", "Mission 1", "desc", 5, product);
+    var lateDay = LocalDate.of(2026, 11, 30);
+    var savedDay = LocalDate.of(2026, 11, 26);
+    var late =
+        new DailyExecution(
+            worker,
+            lateDay,
+            List.of(new MissionExecution(mission, worker, lateDay, 1.0d, "c", null)));
+    var saved =
+        new DailyExecution(
+            worker,
+            savedDay,
+            List.of(new MissionExecution(mission, worker, savedDay, 1.0d, "c", null)));
+    when(dailyExecutionRepository.findByWorkerCodeAndDateBetween(
+            anyString(), any(LocalDate.class), any(LocalDate.class)))
+        .thenReturn(List.of(late, saved));
+
+    contractService.closeActiveContractIfNoRemainingDays(worker, savedDay);
+
+    verify(contractRepository)
+        .closeActiveContractByWorker(
+            worker, lateDay.atStartOfDay(ZoneId.systemDefault()).toInstant());
   }
 
   @Test

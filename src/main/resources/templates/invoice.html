@@ -138,8 +138,11 @@
 <div style="position:absolute; right:0; width:75px; height:75px;">
     <img sizes="75px"
          src="https://static.wixstatic.com/media/c6fa1c_88cd4438b50842cd89c29b47b21fdbcb~mv2.png/v1/fill/w_53,h_53,al_c,q_85,usm_0.66_1.00_0.01,enc_avif,quality_auto/image-fotor-20230713142318.png"
+         th:src="${isHeiCompany} ? 'HEI_logo.png' : _"
          alt="Numer"
-         style="object-fit:cover"></img>
+         th:alt="${isHeiCompany} ? 'HEI' : _"
+         style="object-fit:cover"
+         th:style="${isHeiCompany} ? 'width:75px; height:59px;' : _"></img>
 </div>
 <header>
     <table class="table-head">
@@ -165,10 +168,10 @@
                 <p th:text="'Mois facturé : ' + ${yearMonth}" style="font-family: 'EB Garamond', serif; font-weight: 700;"></p>
             </td>
             <td style="width: 57%; vertical-align: top;">
-                <p><strong>NUMER MADAGASCAR (SARLU)</strong></p>
-                <p>LOT II J 161 R AMBOHIJATOVO</p>
-                <p>101 Antananarivo, Madagascar</p>
-                <p>RCS : 2022 B 007111 - NIF : 4011 84 6446 - STAT : 62022 11 2022 0 10730</p>
+                <p><strong th:text="${isHeiCompany} ? 'HEI MADAGASCAR (SARL)' : _">NUMER MADAGASCAR (SARLU)</strong></p>
+                <p th:text="${isHeiCompany} ? 'Lot IIJ 161R Ivandry, Ambodivoanjo' : _">LOT II J 161 R AMBOHIJATOVO</p>
+                <p th:text="${isHeiCompany} ? '101 Antananarivo' : _">101 Antananarivo, Madagascar</p>
+                <p th:text="${isHeiCompany} ? 'RCS : 2022B01373 - NIF : 4012 41 4843 - STAT : 85497 11 2022 0 11417' : _">RCS : 2022 B 007111 - NIF : 4011 84 6446 - STAT : 62022 11 2022 0 10730</p>
             </td>
         </tr>
     </table>
