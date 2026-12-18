@@ -165,7 +165,7 @@
     </div>
 
     <h3 class="mt-8 mb-3 text-lg font-semibold text-gray-900">
-        Year to date
+        Cumulative
     </h3>
 
     <div class="overflow-x-auto rounded-lg border border-gray-200 bg-white">
@@ -196,7 +196,7 @@
 
                 <td th:each="m : ${months}"
                     class="px-4 py-3 text-right tabular-nums border-b text-gray-700"
-                    th:text="${m.getValue() <= ytdLastMonth} ? ${@numberFormatter.compact(ytdPlannedCost.get(m).ppMontant())} : '—'">
+                    th:text="${@numberFormatter.compact(ytdPlannedCost.get(m).ppMontant())}">
                 </td>
             </tr>
 
@@ -218,7 +218,7 @@
 
                 <td th:each="m : ${months}"
                     class="px-4 py-3 text-right tabular-nums border-b font-semibold"
-                    th:text="${m.getValue() <= ytdLastMonth} ? ${@numberFormatter.compact(ytdDifferenceFromPlanned.get(m).ppMontant())} : '—'">
+                    th:text="${@numberFormatter.compact(ytdDifferenceFromPlanned.get(m).ppMontant())}">
                 </td>
             </tr>
 
