@@ -35,53 +35,43 @@
 
     <div class="mb-6 flex items-center gap-3">
 
-        <label for="year"
+        <label for="start"
                class="text-sm font-medium text-gray-500">
-            Year
+            From
         </label>
 
-        <div class="relative">
-            <select id="year"
-                    onchange="updateFilters()"
-                    class="appearance-none
-                    w-40
-                       rounded-md
-                       border border-gray-200
-                       bg-white
-                       px-3 py-1.5 pr-8
-                       text-sm
-                       font-semibold
-                       text-gray-800
-                       shadow-sm
-                       hover:border-gray-300
-                       focus:outline-none
-                       focus:ring-1
-                       focus:ring-gray-400
-                       cursor-pointer">
+        <input type="month"
+               id="start"
+               th:value="${startMonth}"
+               onchange="refreshFilterButton()"
+               class="rounded-md border border-gray-200 bg-white px-3 py-1.5 text-sm font-semibold
+                      text-gray-800 shadow-sm hover:border-gray-300 focus:outline-none
+                      focus:ring-1 focus:ring-gray-400 cursor-pointer"/>
 
-                <option th:each="y : ${#numbers.sequence(2021, #dates.year(#dates.createNow()) + 1)}"
-                        th:value="${y}"
-                        th:text="${y}"
-                        th:selected="${y == currentYear}">
-                </option>
+        <label for="end"
+               class="text-sm font-medium text-gray-500">
+            To
+        </label>
 
-            </select>
-
-            <span class="material-icons absolute right-2 top-1/2 -translate-y-1/2
-                     text-gray-400 text-base pointer-events-none">
-            expand_more
-        </span>
-        </div>
+        <input type="month"
+               id="end"
+               th:value="${endMonth}"
+               onchange="refreshFilterButton()"
+               class="rounded-md border border-gray-200 bg-white px-3 py-1.5 text-sm font-semibold
+                      text-gray-800 shadow-sm hover:border-gray-300 focus:outline-none
+                      focus:ring-1 focus:ring-gray-400 cursor-pointer"/>
 
         <span class="ml-4 text-sm font-medium text-gray-500">
             Company
         </span>
 
-        <div class="inline-flex rounded-md border border-gray-200 bg-white p-0.5 shadow-sm"
+        <div id="company-group"
+             class="inline-flex rounded-md border border-gray-200 bg-white p-0.5 shadow-sm"
              role="group" aria-label="Filter by company">
 
             <button type="button"
-                    onclick="updateFilters('')"
+                    data-value=""
+                    onclick="pick('company', this)"
                     th:aria-pressed="${selectedCompany == null}"
                     th:classappend="${selectedCompany == null} ? 'bg-gray-800 text-white' : 'text-gray-600 hover:bg-gray-100'"
                     class="rounded px-3 py-1 text-sm font-semibold cursor-pointer">
@@ -90,8 +80,8 @@
 
             <button th:each="c : ${companies}"
                     type="button"
-                    th:data-company="${c}"
-                    onclick="updateFilters(this.dataset.company)"
+                    th:data-value="${c}"
+                    onclick="pick('company', this)"
                     th:aria-pressed="${c == selectedCompany}"
                     th:classappend="${c == selectedCompany} ? 'bg-gray-800 text-white' : 'text-gray-600 hover:bg-gray-100'"
                     class="rounded px-3 py-1 text-sm font-semibold cursor-pointer"
@@ -99,6 +89,42 @@
             </button>
 
         </div>
+
+        <span class="ml-4 text-sm font-medium text-gray-500">
+            Product
+        </span>
+
+        <div id="product-group"
+             class="inline-flex rounded-md border border-gray-200 bg-white p-0.5 shadow-sm"
+             role="group" aria-label="Filter by product">
+
+            <button type="button"
+                    data-value=""
+                    onclick="pick('product', this)"
+                    th:aria-pressed="${selectedProduct == null}"
+                    th:classappend="${selectedProduct == null} ? 'bg-gray-800 text-white' : 'text-gray-600 hover:bg-gray-100'"
+                    class="rounded px-3 py-1 text-sm font-semibold cursor-pointer">
+                All
+            </button>
+
+            <button th:each="p : ${products}"
+                    type="button"
+                    th:data-value="${p}"
+                    onclick="pick('product', this)"
+                    th:aria-pressed="${p == selectedProduct}"
+                    th:classappend="${p == selectedProduct} ? 'bg-gray-800 text-white' : 'text-gray-600 hover:bg-gray-100'"
+                    class="rounded px-3 py-1 text-sm font-semibold cursor-pointer"
+                    th:text="${p}">
+            </button>
+
+        </div>
+
+        <button id="filter-btn"
+                type="button"
+                onclick="applyFilters()"
+                class="ml-4 rounded-md bg-gray-800 text-white px-4 py-1.5 text-sm font-semibold shadow-sm hover:bg-gray-700 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-gray-800">
+            Filter
+        </button>
 
     </div>
     <div class="overflow-x-auto rounded-lg border border-gray-200 bg-white">
@@ -114,7 +140,7 @@
 
                 <th th:each="m : ${months}"
                     class="px-4 py-3 text-right font-semibold text-gray-700 border-b whitespace-nowrap"
-                    th:text="${m.getDisplayName(T(java.time.format.TextStyle).SHORT, T(java.util.Locale).ENGLISH)}">
+                    th:text="${m}">
                 </th>
 
             </tr>
@@ -130,7 +156,7 @@
 
                 <td th:each="m : ${months}"
                     class="px-4 py-3 text-right tabular-nums border-b text-gray-700"
-                    th:text="${@numberFormatter.compact(plannedCost.get(m).ppMontant())}">
+                    th:text="${selectedProduct != null} ? '—' : ${@numberFormatter.compact(plannedCost.get(m).ppMontant())}">
                 </td>
             </tr>
 
@@ -154,7 +180,7 @@
 
                 <td th:each="m : ${months}"
                     class="px-4 py-3 text-right tabular-nums border-b font-semibold"
-                    th:text="${@numberFormatter.compact(differenceFromPlanned.get(m).ppMontant())}">
+                    th:text="${selectedProduct != null} ? '—' : ${@numberFormatter.compact(differenceFromPlanned.get(m).ppMontant())}">
                 </td>
             </tr>
 
@@ -181,7 +207,7 @@
 
                 <th th:each="m : ${months}"
                     class="px-4 py-3 text-right font-semibold text-gray-700 border-b whitespace-nowrap"
-                    th:text="${m.getDisplayName(T(java.time.format.TextStyle).SHORT, T(java.util.Locale).ENGLISH)}">
+                    th:text="${m}">
                 </th>
 
             </tr>
@@ -196,7 +222,7 @@
 
                 <td th:each="m : ${months}"
                     class="px-4 py-3 text-right tabular-nums border-b text-gray-700"
-                    th:text="${@numberFormatter.compact(ytdPlannedCost.get(m).ppMontant())}">
+                    th:text="${selectedProduct != null} ? '—' : ${@numberFormatter.compact(ytdPlannedCost.get(m).ppMontant())}">
                 </td>
             </tr>
 
@@ -207,7 +233,7 @@
 
                 <td th:each="m : ${months}"
                     class="px-4 py-3 text-right tabular-nums border-b text-gray-700"
-                    th:text="${m.getValue() <= ytdLastMonth} ? ${@numberFormatter.compact(ytdExecutedCost.get(m).ppMontant())} : '—'">
+                    th:text="${executedThrough != null and !m.isAfter(executedThrough)} ? ${@numberFormatter.compact(ytdExecutedCost.get(m).ppMontant())} : '—'">
                 </td>
             </tr>
 
@@ -218,7 +244,7 @@
 
                 <td th:each="m : ${months}"
                     class="px-4 py-3 text-right tabular-nums border-b font-semibold"
-                    th:text="${@numberFormatter.compact(ytdDifferenceFromPlanned.get(m).ppMontant())}">
+                    th:text="${selectedProduct != null} ? '—' : ${@numberFormatter.compact(ytdDifferenceFromPlanned.get(m).ppMontant())}">
                 </td>
             </tr>
 
@@ -253,16 +279,72 @@
 
 
 <script th:inline="javascript">
-    const selectedCompany = /*[[${selectedCompany}]]*/ null;
+    // Last-applied filters, as rendered by the server.
+    const applied = {
+        start: /*[[${startMonth}]]*/ "",
+        end: /*[[${endMonth}]]*/ "",
+        company: /*[[${selectedCompany}]]*/ null,
+        product: /*[[${selectedProduct}]]*/ null
+    };
+    const ACTIVE = ["bg-gray-800", "text-white"];
+    const INACTIVE = ["text-gray-600", "hover:bg-gray-100"];
 
-    function updateFilters(company) {
-        const params = new URLSearchParams({ year: document.getElementById("year").value });
-        const chosen = company === undefined ? selectedCompany : company;
-        if (chosen) {
-            params.set("company", chosen);
+    // Highlight the clicked toggle within its group; does not filter.
+    function pick(group, btn) {
+        document.querySelectorAll("#" + group + "-group button").forEach(function (b) {
+            b.classList.remove.apply(b.classList, ACTIVE);
+            b.classList.add.apply(b.classList, INACTIVE);
+            b.setAttribute("aria-pressed", "false");
+        });
+        btn.classList.remove.apply(btn.classList, INACTIVE);
+        btn.classList.add.apply(btn.classList, ACTIVE);
+        btn.setAttribute("aria-pressed", "true");
+        refreshFilterButton();
+    }
+
+    function activeValue(group) {
+        const el = document.querySelector("#" + group + "-group button.bg-gray-800");
+        return el ? el.dataset.value : "";
+    }
+
+    function pending() {
+        return {
+            start: document.getElementById("start").value,
+            end: document.getElementById("end").value,
+            company: activeValue("company"),
+            product: activeValue("product")
+        };
+    }
+
+    function isChanged() {
+        const p = pending();
+        return p.start !== applied.start
+            || p.end !== applied.end
+            || p.company !== (applied.company || "")
+            || p.product !== (applied.product || "");
+    }
+
+    // Enable the Filter button only when the pending selection differs from what is applied,
+    // and only when both dates are set and start is not after end.
+    function refreshFilterButton() {
+        const p = pending();
+        const valid = p.start && p.end && p.start <= p.end;
+        document.getElementById("filter-btn").disabled = !valid || !isChanged();
+    }
+
+    function applyFilters() {
+        const p = pending();
+        const params = new URLSearchParams({ start: p.start, end: p.end });
+        if (p.company) {
+            params.set("company", p.company);
+        }
+        if (p.product) {
+            params.set("product", p.product);
         }
         window.location.href = `/financial-plan?${params}`;
     }
+
+    document.addEventListener("DOMContentLoaded", refreshFilterButton);
 </script>
 
 </body>

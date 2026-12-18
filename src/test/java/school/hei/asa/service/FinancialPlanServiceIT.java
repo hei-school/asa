@@ -15,7 +15,7 @@ import static school.hei.asa.model.contract.cas.ContractToCasTest.studentContrac
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDate;
-import java.time.Month;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -25,6 +25,7 @@ import school.hei.asa.conf.FacadeIT;
 import school.hei.asa.model.InvoiceForm;
 import school.hei.asa.model.Mission;
 import school.hei.asa.model.MissionExecution;
+import school.hei.asa.model.Product;
 import school.hei.asa.model.Worker;
 import school.hei.asa.model.contract.Contract;
 import school.hei.asa.model.contract.ContractLevel;
@@ -42,6 +43,7 @@ class FinancialPlanServiceIT extends FacadeIT {
   @MockBean WorkerRepository workerRepository;
   @MockBean BankAccountRepository bankAccountRepository;
   @MockBean MissionExecutionRepository missionExecutionRepository;
+  @MockBean MissionService missionService;
 
   private static final double FTE_MONTHLY_PAY = 300_000d;
 
@@ -88,7 +90,7 @@ class FinancialPlanServiceIT extends FacadeIT {
             "company",
             "contractBucketKey");
 
-    when(contractRepository.findByYear(testYear))
+    when(contractRepository.findByYearBetween(testYear, testYear + 1))
         .thenReturn(List.of(studentContract(JAN1_2026, 11, 50_000)));
     when(workerRepository.findAll()).thenReturn(List.of(missionWorker, fteWorker));
     when(contractRepository.findAll()).thenReturn(List.of(fteContract));
@@ -126,14 +128,19 @@ class FinancialPlanServiceIT extends FacadeIT {
     var financialPlan = subject.financialPlan(testYear);
 
     assertNotNull(financialPlan);
-    assertEquals("550000.0", financialPlan.plannedCost().get(Month.JANUARY).ppMontant().trim());
-    assertEquals("0.0", financialPlan.plannedCost().get(Month.FEBRUARY).ppMontant().trim());
-    assertEquals("302000.0", financialPlan.executedCost().get(Month.JANUARY).ppMontant().trim());
-    assertEquals("302000.0", financialPlan.executedCost().get(Month.DECEMBER).ppMontant().trim());
+    assertEquals(
+        "550000.0", financialPlan.plannedCost().get(YearMonth.of(testYear, 1)).ppMontant().trim());
+    assertEquals(
+        "0.0", financialPlan.plannedCost().get(YearMonth.of(testYear, 2)).ppMontant().trim());
+    assertEquals(
+        "302000.0", financialPlan.executedCost().get(YearMonth.of(testYear, 1)).ppMontant().trim());
+    assertEquals(
+        "302000.0",
+        financialPlan.executedCost().get(YearMonth.of(testYear, 12)).ppMontant().trim());
     assertEquals(12, financialPlan.executedCost().size());
     assertTrue(financialPlan.koContracts().isEmpty());
 
-    verify(contractRepository).findByYear(testYear);
+    verify(contractRepository).findByYearBetween(testYear, testYear + 1);
     verify(workerRepository).findAll();
     verify(missionExecutionRepository).missionExecutionsByDateBetweenAllWorkers(yearStart, yearEnd);
     verify(invoiceService, org.mockito.Mockito.times(24))
@@ -171,7 +178,7 @@ class FinancialPlanServiceIT extends FacadeIT {
             "company",
             "contractBucketKey");
 
-    when(contractRepository.findByYear(testYear)).thenReturn(List.of());
+    when(contractRepository.findByYearBetween(testYear, testYear + 1)).thenReturn(List.of());
     when(workerRepository.findAll()).thenReturn(List.of(endedWorker, lateWorker));
     when(contractRepository.findAll()).thenReturn(List.of(endedContract, lateContract));
     when(bankAccountRepository.findAll()).thenReturn(List.of());
@@ -205,10 +212,10 @@ class FinancialPlanServiceIT extends FacadeIT {
 
     var executedCost = subject.financialPlan(testYear).executedCost();
 
-    assertEquals("0.0", executedCost.get(Month.JANUARY).ppMontant().trim());
-    assertEquals("0.0", executedCost.get(Month.MAY).ppMontant().trim());
-    assertEquals("300000.0", executedCost.get(Month.JUNE).ppMontant().trim());
-    assertEquals("300000.0", executedCost.get(Month.DECEMBER).ppMontant().trim());
+    assertEquals("0.0", executedCost.get(YearMonth.of(testYear, 1)).ppMontant().trim());
+    assertEquals("0.0", executedCost.get(YearMonth.of(testYear, 5)).ppMontant().trim());
+    assertEquals("300000.0", executedCost.get(YearMonth.of(testYear, 6)).ppMontant().trim());
+    assertEquals("300000.0", executedCost.get(YearMonth.of(testYear, 12)).ppMontant().trim());
   }
 
   @Test
@@ -254,7 +261,7 @@ class FinancialPlanServiceIT extends FacadeIT {
             "Numer",
             "contractBucketKey");
 
-    when(contractRepository.findByYear(testYear)).thenReturn(List.of(plannedHei, plannedNumer));
+    when(contractRepository.findByYearBetween(testYear, testYear + 1)).thenReturn(List.of(plannedHei, plannedNumer));
     when(workerRepository.findAll()).thenReturn(List.of(switcher, numerOnly));
     when(contractRepository.findAll())
         .thenReturn(List.of(switcherNumer, switcherHei, numerOnlyNumer));
@@ -295,14 +302,14 @@ class FinancialPlanServiceIT extends FacadeIT {
     var hei = subject.financialPlan(testYear, "HEI");
     var numer = subject.financialPlan(testYear, "Numer");
 
-    assertEquals("650000.0", all.plannedCost().get(Month.JANUARY).ppMontant().trim());
-    assertEquals("550000.0", hei.plannedCost().get(Month.JANUARY).ppMontant().trim());
-    assertEquals("100000.0", numer.plannedCost().get(Month.JANUARY).ppMontant().trim());
+    assertEquals("650000.0", all.plannedCost().get(YearMonth.of(testYear, 1)).ppMontant().trim());
+    assertEquals("550000.0", hei.plannedCost().get(YearMonth.of(testYear, 1)).ppMontant().trim());
+    assertEquals("100000.0", numer.plannedCost().get(YearMonth.of(testYear, 1)).ppMontant().trim());
 
-    assertEquals("3000.0", all.executedCost().get(Month.JUNE).ppMontant().trim());
-    assertEquals("1000.0", hei.executedCost().get(Month.JUNE).ppMontant().trim());
-    assertEquals("2000.0", numer.executedCost().get(Month.JUNE).ppMontant().trim());
-    assertEquals("0.0", hei.executedCost().get(Month.JANUARY).ppMontant().trim());
+    assertEquals("3000.0", all.executedCost().get(YearMonth.of(testYear, 6)).ppMontant().trim());
+    assertEquals("1000.0", hei.executedCost().get(YearMonth.of(testYear, 6)).ppMontant().trim());
+    assertEquals("2000.0", numer.executedCost().get(YearMonth.of(testYear, 6)).ppMontant().trim());
+    assertEquals("0.0", hei.executedCost().get(YearMonth.of(testYear, 1)).ppMontant().trim());
   }
 
   @Test
@@ -335,5 +342,64 @@ class FinancialPlanServiceIT extends FacadeIT {
 
   private static MissionExecution execution(Worker worker, LocalDate date) {
     return new MissionExecution(mock(Mission.class), worker, date, 1.0, null, null);
+  }
+
+  @Test
+  void product_filter_prorates_executed_cost_by_declared_days_on_the_product() {
+    int testYear = 2026;
+    var yearStart = LocalDate.of(testYear, 1, 1);
+    var yearEnd = LocalDate.of(testYear, 12, 31);
+    var worker = new Worker("W-501", "W", "w@x", "W", "a", "c", "nif", "stat", null, null);
+    var productJc = new Product("JC", "JCloudify", "desc");
+    var productAa = new Product("AA", "Andria & Andria", "desc");
+    var missionJc = new Mission("M-JC", "t", "d", 10, productJc);
+    var missionAa = new Mission("M-AA", "t", "d", 10, productAa);
+
+    when(contractRepository.findByYearBetween(testYear, testYear + 1)).thenReturn(List.of());
+    when(contractRepository.findAll()).thenReturn(List.of());
+    when(workerRepository.findAll()).thenReturn(List.of(worker));
+    when(bankAccountRepository.findAll()).thenReturn(List.of());
+    when(missionService.isUnpaidCare(any())).thenReturn(false);
+    // June: 2 days on JC, 1 day on AA -> JC share 2/3, AA share 1/3
+    when(missionExecutionRepository.missionExecutionsByDateBetweenAllWorkers(yearStart, yearEnd))
+        .thenReturn(
+            List.of(
+                new MissionExecution(missionJc, worker, LocalDate.of(2026, 6, 10), 1.0, null, null),
+                new MissionExecution(missionJc, worker, LocalDate.of(2026, 6, 11), 1.0, null, null),
+                new MissionExecution(
+                    missionAa, worker, LocalDate.of(2026, 6, 12), 1.0, null, null)));
+    // every worker-month is paid 300_000 regardless of executions (as an FTE salary would be)
+    when(invoiceService.extractInvoiceData(any(), any(), any(), any()))
+        .thenAnswer(
+            invocation -> {
+              InvoiceForm passedForm = invocation.getArgument(0);
+              return new InvoiceForm(
+                  passedForm.id(),
+                  passedForm.yearMonth(),
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  false,
+                  null,
+                  null,
+                  null,
+                  null,
+                  BigDecimal.valueOf(300_000),
+                  null,
+                  null);
+            });
+
+    var all = subject.financialPlan(testYear, null, null);
+    var jc = subject.financialPlan(testYear, null, "JC");
+    var aa = subject.financialPlan(testYear, null, "AA");
+
+    assertEquals("300000.0", all.executedCost().get(YearMonth.of(testYear, 6)).ppMontant().trim());
+    assertEquals("200000.0", jc.executedCost().get(YearMonth.of(testYear, 6)).ppMontant().trim());
+    assertEquals("100000.0", aa.executedCost().get(YearMonth.of(testYear, 6)).ppMontant().trim());
+    // no declared days in January -> nothing attributable to any product
+    assertEquals("0.0", jc.executedCost().get(YearMonth.of(testYear, 1)).ppMontant().trim());
   }
 }
