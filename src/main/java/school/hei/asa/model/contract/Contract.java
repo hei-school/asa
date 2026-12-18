@@ -45,6 +45,11 @@ public record Contract(
     return startsBeforeMonthEnds && endsAfterMonthStarts;
   }
 
+  /** Whether {@code date} is within the contract, both ends included. */
+  public boolean covers(LocalDate date) {
+    return !date.isBefore(entranceDate()) && (endDate() == null || !date.isAfter(endDate()));
+  }
+
   public String ppId() {
     return String.format("%s_%s_%s_%s", worker.code(), worker.name(), level, entranceInstant);
   }

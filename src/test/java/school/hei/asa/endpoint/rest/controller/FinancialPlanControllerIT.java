@@ -38,12 +38,15 @@ class FinancialPlanControllerIT extends FacadeIT {
 
     var fakeFinancialPlan = new FinancialPlan(defaultMonthlyMap, defaultMonthlyMap, Map.of());
 
-    when(financialPlanService.financialPlan(2026)).thenReturn(fakeFinancialPlan);
+    when(financialPlanService.companies()).thenReturn(List.of("HEI", "Numer"));
+    when(financialPlanService.financialPlan(2026, "HEI")).thenReturn(fakeFinancialPlan);
 
     model = mock(Model.class);
-    var viewName = subject.financialPlan(2026, model);
+    var viewName = subject.financialPlan(2026, "HEI", model);
 
-    verify(financialPlanService).financialPlan(2026);
+    verify(financialPlanService).financialPlan(2026, "HEI");
+    verify(model).addAttribute("companies", List.of("HEI", "Numer"));
+    verify(model).addAttribute("selectedCompany", "HEI");
     verify(model).addAttribute(eq("currentYear"), any(Integer.class));
     verify(model).addAttribute(eq("months"), any(List.class));
     verify(model).addAttribute(eq("plannedCost"), any(Map.class));
@@ -57,5 +60,22 @@ class FinancialPlanControllerIT extends FacadeIT {
     verify(model).addAttribute(eq("ytdLastMonth"), any(Integer.class));
 
     assertEquals("financial-plan", viewName);
+  }
+
+  @Test
+  void unknown_company_shows_all_contracts() {
+    Map<Month, Argent> zeros = new EnumMap<>(Month.class);
+    for (Month month : Month.values()) {
+      zeros.put(month, new Argent(0, Devise.MGA));
+    }
+    when(financialPlanService.companies()).thenReturn(List.of("HEI", "Numer"));
+    when(financialPlanService.financialPlan(2026, null))
+        .thenReturn(new FinancialPlan(zeros, zeros, Map.of()));
+
+    model = mock(Model.class);
+    subject.financialPlan(2026, "Unknown", model);
+
+    verify(financialPlanService).financialPlan(2026, null);
+    verify(model).addAttribute("selectedCompany", null);
   }
 }
