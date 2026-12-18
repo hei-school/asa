@@ -225,9 +225,17 @@ class FinancialPlanServiceIT extends FacadeIT {
         contract(switcher, level, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 6, 14), "Numer");
     var switcherHei = contract(switcher, level, LocalDate.of(2026, 6, 15), null, "HEI");
     var numerOnlyNumer = contract(numerOnly, level, LocalDate.of(2026, 1, 1), null, "Numer");
+    // distinct workers: planned cost aggregates per worker (code - name), so shared/blank
+    // identities would collide and drop a contract
+    var plannedHeiWorker =
+        new Worker(
+            "W-303", "Planned HEI", "ph@x", "Planned HEI", "a", "c", "nif", "stat", null, null);
+    var plannedNumerWorker =
+        new Worker(
+            "W-304", "Planned Numer", "pn@x", "Planned Numer", "a", "c", "nif", "stat", null, null);
     var plannedHei =
         new Contract(
-            mock(Worker.class),
+            plannedHeiWorker,
             "jobTitle",
             level,
             JAN1_2026.atStartOfDay(ZoneId.systemDefault()).toInstant(),
@@ -237,7 +245,7 @@ class FinancialPlanServiceIT extends FacadeIT {
             "contractBucketKey");
     var plannedNumer =
         new Contract(
-            mock(Worker.class),
+            plannedNumerWorker,
             "jobTitle",
             level,
             JAN1_2026.atStartOfDay(ZoneId.systemDefault()).toInstant(),
