@@ -17,8 +17,10 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
 import school.hei.asa.model.BankAccount;
@@ -44,13 +46,32 @@ public class FinancialPlanService {
 
   @Transactional
   public FinancialPlan financialPlan(int year) {
-    var contracts = contractRepository.findByYear(year);
+    return financialPlan(year, null);
+  }
+
+  /**
+   * @param company only contracts signed by this company are counted; null counts all contracts
+   */
+  @Transactional
+  public FinancialPlan financialPlan(int year, String company) {
+    Predicate<Contract> isOfCompany = c -> company == null || company.equals(c.company());
+    var contracts = contractRepository.findByYear(year).stream().filter(isOfCompany).toList();
     var contractsToCasSet = new ContractsToCasSet();
     contractsToCasSet.apply(new HashSet<>(contracts));
     return new FinancialPlan(
         mapOfCosts(year, contractsToCasSet.getCompanyCas()),
-        mapOfExecuted(year),
+        mapOfExecuted(year, company, isOfCompany),
         contractsToCasSet.getKoContracts());
+  }
+
+  /** Companies that signed at least one contract, sorted. */
+  public List<String> companies() {
+    return contractRepository.findAll().stream()
+        .map(Contract::company)
+        .filter(Objects::nonNull)
+        .distinct()
+        .sorted()
+        .toList();
   }
 
   private Map<Month, Argent> mapOfCosts(int year, Cas companyCas) {
@@ -74,7 +95,8 @@ public class FinancialPlanService {
     return map;
   }
 
-  private Map<Month, Argent> mapOfExecuted(int year) {
+  private Map<Month, Argent> mapOfExecuted(
+      int year, String company, Predicate<Contract> isOfCompany) {
     var map = new HashMap<Month, Argent>();
     var workers = workerRepository.findAll();
 
@@ -120,10 +142,21 @@ public class FinancialPlanService {
                     var workerContracts =
                         contractsByWorker.getOrDefault(worker, List.of()).stream()
                             .filter(contract -> contract.overlaps(yearMonth))
+                            .filter(isOfCompany)
                             .sorted(comparing(Contract::entranceInstant, Comparator.reverseOrder()))
                             .toList();
+                    if (company != null && workerContracts.isEmpty()) {
+                      return BigDecimal.ZERO;
+                    }
                     var workerMissionExecutions =
-                        missionExecutionsByWorker.getOrDefault(worker, List.of());
+                        missionExecutionsByWorker.getOrDefault(worker, List.of()).stream()
+                            // work done under another company's contract is not ours to pay
+                            .filter(
+                                me ->
+                                    company == null
+                                        || workerContracts.stream()
+                                            .anyMatch(c -> c.covers(me.date())))
+                            .toList();
                     var bankAccount = bankAccountByWorkerCode.get(worker);
                     return invoiceService
                         .extractInvoiceData(

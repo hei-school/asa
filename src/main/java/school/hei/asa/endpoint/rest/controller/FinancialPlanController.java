@@ -20,11 +20,18 @@ public class FinancialPlanController {
   private final FinancialPlanService financialPlanService;
 
   @GetMapping(value = "/financial-plan")
-  public String financialPlan(@RequestParam(required = false) Integer year, Model model) {
+  public String financialPlan(
+      @RequestParam(required = false) Integer year,
+      @RequestParam(required = false) String company,
+      Model model) {
     var defaultYearValue = year != null ? year : now().getYear();
-    var fp = financialPlanService.financialPlan(defaultYearValue);
+    var companies = financialPlanService.companies();
+    var selectedCompany = companies.contains(company) ? company : null;
+    var fp = financialPlanService.financialPlan(defaultYearValue, selectedCompany);
 
     model.addAttribute("currentYear", defaultYearValue);
+    model.addAttribute("companies", companies);
+    model.addAttribute("selectedCompany", selectedCompany);
     model.addAttribute("months", Arrays.stream(Month.values()).toList());
     model.addAttribute("plannedCost", fp.plannedCost());
     model.addAttribute("executedCost", fp.executedCost());

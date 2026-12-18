@@ -4,13 +4,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static school.hei.asa.model.contract.ContractType.fullTimeEmployee;
+import static school.hei.asa.model.contract.ContractType.studentContractor;
 import static school.hei.asa.model.contract.cas.ContractToCasTest.JAN1_2026;
 import static school.hei.asa.model.contract.cas.ContractToCasTest.studentContract;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.Month;
 import java.time.ZoneId;
@@ -20,6 +23,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import school.hei.asa.conf.FacadeIT;
 import school.hei.asa.model.InvoiceForm;
+import school.hei.asa.model.Mission;
+import school.hei.asa.model.MissionExecution;
 import school.hei.asa.model.Worker;
 import school.hei.asa.model.contract.Contract;
 import school.hei.asa.model.contract.ContractLevel;
@@ -204,5 +209,131 @@ class FinancialPlanServiceIT extends FacadeIT {
     assertEquals("0.0", executedCost.get(Month.MAY).ppMontant().trim());
     assertEquals("300000.0", executedCost.get(Month.JUNE).ppMontant().trim());
     assertEquals("300000.0", executedCost.get(Month.DECEMBER).ppMontant().trim());
+  }
+
+  @Test
+  void company_filter_keeps_only_that_company_contracts_and_the_work_done_under_them() {
+    int testYear = 2026;
+    var yearStart = LocalDate.of(testYear, 1, 1);
+    var yearEnd = LocalDate.of(testYear, 12, 31);
+    var switcher =
+        new Worker("W-301", "Switcher", "s@x", "Switcher", "a", "c", "nif", "stat", null, null);
+    var numerOnly =
+        new Worker("W-302", "Numer only", "n@x", "Numer only", "a", "c", "nif", "stat", null, null);
+    var level = new ContractLevel("level", studentContractor, null, 50_000d, null);
+    var switcherNumer =
+        contract(switcher, level, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 6, 14), "Numer");
+    var switcherHei = contract(switcher, level, LocalDate.of(2026, 6, 15), null, "HEI");
+    var numerOnlyNumer = contract(numerOnly, level, LocalDate.of(2026, 1, 1), null, "Numer");
+    // distinct workers: planned cost aggregates per worker (code - name), so shared/blank
+    // identities would collide and drop a contract
+    var plannedHeiWorker =
+        new Worker(
+            "W-303", "Planned HEI", "ph@x", "Planned HEI", "a", "c", "nif", "stat", null, null);
+    var plannedNumerWorker =
+        new Worker(
+            "W-304", "Planned Numer", "pn@x", "Planned Numer", "a", "c", "nif", "stat", null, null);
+    var plannedHei =
+        new Contract(
+            plannedHeiWorker,
+            "jobTitle",
+            level,
+            JAN1_2026.atStartOfDay(ZoneId.systemDefault()).toInstant(),
+            null,
+            Duration.ofDays(11),
+            "HEI",
+            "contractBucketKey");
+    var plannedNumer =
+        new Contract(
+            plannedNumerWorker,
+            "jobTitle",
+            level,
+            JAN1_2026.atStartOfDay(ZoneId.systemDefault()).toInstant(),
+            null,
+            Duration.ofDays(2),
+            "Numer",
+            "contractBucketKey");
+
+    when(contractRepository.findByYear(testYear)).thenReturn(List.of(plannedHei, plannedNumer));
+    when(workerRepository.findAll()).thenReturn(List.of(switcher, numerOnly));
+    when(contractRepository.findAll())
+        .thenReturn(List.of(switcherNumer, switcherHei, numerOnlyNumer));
+    when(bankAccountRepository.findAll()).thenReturn(List.of());
+    when(missionExecutionRepository.missionExecutionsByDateBetweenAllWorkers(yearStart, yearEnd))
+        .thenReturn(
+            List.of(
+                execution(switcher, LocalDate.of(2026, 6, 10)),
+                execution(switcher, LocalDate.of(2026, 6, 20)),
+                execution(numerOnly, LocalDate.of(2026, 6, 5))));
+    // 1000 per execution received, so that the test sees which executions each company pays for
+    when(invoiceService.extractInvoiceData(any(), any(), any(), any()))
+        .thenAnswer(
+            invocation -> {
+              InvoiceForm passedForm = invocation.getArgument(0);
+              List<MissionExecution> passedExecutions = invocation.getArgument(2);
+              var total = BigDecimal.valueOf(1000L * passedExecutions.size());
+              return new InvoiceForm(
+                  passedForm.id(),
+                  passedForm.yearMonth(),
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  false,
+                  null,
+                  null,
+                  null,
+                  null,
+                  total,
+                  null,
+                  null);
+            });
+
+    var all = subject.financialPlan(testYear, null);
+    var hei = subject.financialPlan(testYear, "HEI");
+    var numer = subject.financialPlan(testYear, "Numer");
+
+    assertEquals("650000.0", all.plannedCost().get(Month.JANUARY).ppMontant().trim());
+    assertEquals("550000.0", hei.plannedCost().get(Month.JANUARY).ppMontant().trim());
+    assertEquals("100000.0", numer.plannedCost().get(Month.JANUARY).ppMontant().trim());
+
+    assertEquals("3000.0", all.executedCost().get(Month.JUNE).ppMontant().trim());
+    assertEquals("1000.0", hei.executedCost().get(Month.JUNE).ppMontant().trim());
+    assertEquals("2000.0", numer.executedCost().get(Month.JUNE).ppMontant().trim());
+    assertEquals("0.0", hei.executedCost().get(Month.JANUARY).ppMontant().trim());
+  }
+
+  @Test
+  void companies_are_the_distinct_signing_companies_sorted() {
+    var worker = new Worker("W-401", "W", "w@x", "W", "a", "c", "nif", "stat", null, null);
+    var level = new ContractLevel("level", studentContractor, null, 50_000d, null);
+    when(contractRepository.findAll())
+        .thenReturn(
+            List.of(
+                contract(worker, level, JAN1_2026, null, "Numer"),
+                contract(worker, level, JAN1_2026, null, null),
+                contract(worker, level, JAN1_2026, null, "HEI"),
+                contract(worker, level, JAN1_2026, null, "Numer")));
+
+    assertEquals(List.of("HEI", "Numer"), subject.companies());
+  }
+
+  private static Contract contract(
+      Worker worker, ContractLevel level, LocalDate start, LocalDate end, String company) {
+    return new Contract(
+        worker,
+        "jobTitle",
+        level,
+        start.atStartOfDay(ZoneId.systemDefault()).toInstant(),
+        end == null ? null : end.atStartOfDay(ZoneId.systemDefault()).toInstant(),
+        null,
+        company,
+        "contractBucketKey");
+  }
+
+  private static MissionExecution execution(Worker worker, LocalDate date) {
+    return new MissionExecution(mock(Mission.class), worker, date, 1.0, null, null);
   }
 }
